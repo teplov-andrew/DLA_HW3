@@ -1,0 +1,13 @@
+train: &ljspeech
+  _target_: src.datasets.ljspeech_dataset.LJSpeechDataset
+  data_dir: ${data_dir}
+  mel_transform: ${audio}
+  split: train
+  validation_size: ${validation_size}
+  split_seed: ${seed}
+  segment_size: 8192
+
+val:
+  <<: *ljspeech
+  split: val
+  segment_size: null

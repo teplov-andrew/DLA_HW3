@@ -1,0 +1,16 @@
+defaults:
+  - audio: ljspeech
+  - datasets: ljspeech
+  - dataloader: example
+  - _self_
+
+data_dir: dataset/LJSpeech-1.1
+seed: 42
+validation_size: 100
+
+dataloader:
+  batch_size: 4
+  collate_fn:
+    _target_: src.datasets.vocoder_collate.collate_fn
+    _partial_: true
+    pad_value: ${audio.config.pad_value}
