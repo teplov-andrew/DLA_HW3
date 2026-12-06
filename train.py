@@ -4,9 +4,11 @@ import hydra
 import torch
 from hydra.utils import instantiate
 from omegaconf import OmegaConf
+from torch.utils.data import Subset
 
 from src.datasets.data_utils import get_dataloaders
 from src.trainer import Trainer
+from src.trainer.vocoder_trainer import VocoderTrainer
 from src.utils.init_utils import set_random_seed, setup_saving_and_logging
 
 warnings.filterwarnings("ignore", category=UserWarning)
@@ -22,6 +24,10 @@ def main(config):
     Args:
         config (DictConfig): hydra experiment config.
     """
+    if config.trainer.get("task") == "vocoder":
+        train_vocoder(config)
+        return
+
     set_random_seed(config.trainer.seed)
 
     project_config = OmegaConf.to_container(config)
@@ -87,6 +93,66 @@ def main(config):
         skip_oom=config.trainer.get("skip_oom", True),
     )
 
+    trainer.train()
+
+
+def train_vocoder(config):
+    set_random_seed(config.trainer.seed)
+    logger = setup_saving_and_logging(config)
+    project_config = OmegaConf.to_container(config, resolve=True)
+    writer = instantiate(config.writer, logger, project_config)
+
+    device = config.trainer.device
+    if device == "auto":
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+
+    train_dataset = instantiate(config.datasets.train)
+    validation_dataset = instantiate(config.datasets.val)
+    validation_steps = config.trainer.validation_steps
+    if validation_steps is not None:
+        indices = range(min(validation_steps, len(validation_dataset)))
+        validation_dataset = Subset(validation_dataset, indices)
+
+    dataloaders = {
+        "train": instantiate(config.dataloader, dataset=train_dataset, shuffle=True),
+        "val": instantiate(
+            config.dataloader, dataset=validation_dataset, batch_size=1, shuffle=False
+        ),
+    }
+
+    generator = instantiate(config.model.generator).to(device)
+    discriminator = instantiate(config.model.discriminator).to(device)
+    loss_function = instantiate(config.loss_function).to(device)
+
+    generator_optimizer = instantiate(
+        config.optimizer, params=generator.parameters(), _convert_="all"
+    )
+    discriminator_optimizer = instantiate(
+        config.optimizer, params=discriminator.parameters(), _convert_="all"
+    )
+    generator_scheduler = instantiate(config.lr_scheduler, optimizer=generator_optimizer)
+    discriminator_scheduler = instantiate(
+        config.lr_scheduler, optimizer=discriminator_optimizer
+    )
+
+    trainer = VocoderTrainer(
+        model=generator,
+        discriminator=discriminator,
+        criterion=loss_function,
+        metrics={"train": [], "inference": []},
+        optimizer=generator_optimizer,
+        discriminator_optimizer=discriminator_optimizer,
+        lr_scheduler=generator_scheduler,
+        discriminator_scheduler=discriminator_scheduler,
+        text_encoder=None,
+        config=config,
+        device=device,
+        dataloaders=dataloaders,
+        epoch_len=config.trainer.epoch_len,
+        logger=logger,
+        writer=writer,
+        skip_oom=False,
+    )
     trainer.train()
 
 

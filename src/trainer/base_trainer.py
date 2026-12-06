@@ -466,18 +466,19 @@ class BaseTrainer:
             "monitor_best": self.mnt_best,
             "config": self.config,
         }
-        filename = str(self.checkpoint_dir / f"checkpoint-epoch{epoch}.pth")
         if not (only_best and save_best):
-            torch.save(state, filename)
-            if self.config.writer.log_checkpoints:
-                self.writer.add_checkpoint(filename, str(self.checkpoint_dir.parent))
-            self.logger.info(f"Saving checkpoint: {filename} ...")
+            self._write_checkpoint(f"checkpoint-epoch{epoch}.pth", state)
         if save_best:
-            best_path = str(self.checkpoint_dir / "model_best.pth")
-            torch.save(state, best_path)
-            if self.config.writer.log_checkpoints:
-                self.writer.add_checkpoint(best_path, str(self.checkpoint_dir.parent))
-            self.logger.info("Saving current best: model_best.pth ...")
+            self._write_checkpoint("model_best.pth", state)
+
+    def _write_checkpoint(self, filename, state):
+        path = self.checkpoint_dir / filename
+        temporary_path = path.with_suffix(".tmp")
+        torch.save(state, temporary_path)
+        temporary_path.replace(path)
+        self.logger.info("Saved %s", path)
+        if self.config.writer.log_checkpoints:
+            self.writer.add_checkpoint(str(path), str(self.checkpoint_dir.parent))
 
     def _resume_checkpoint(self, resume_path):
         """

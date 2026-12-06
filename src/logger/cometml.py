@@ -3,6 +3,8 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
+from src.utils.io_utils import ROOT_PATH
+
 
 class CometMLWriter:
     """
@@ -35,9 +37,19 @@ class CometMLWriter:
 
             self.run_id = run_id
 
-            resume = False
-            if project_config["trainer"].get("resume_from") is not None:
-                resume = True
+            resume = project_config["trainer"].get("resume_from") is not None
+            experiment_options = {
+                "log_code": kwargs.get("log_code", False),
+                "log_graph": kwargs.get("log_graph", False),
+                "auto_metric_logging": kwargs.get("auto_metric_logging", False),
+                "auto_param_logging": kwargs.get("auto_param_logging", False),
+            }
+
+            offline_directory = kwargs.get("offline_directory")
+            if mode == "offline" and offline_directory is not None:
+                offline_path = ROOT_PATH / offline_directory
+                offline_path.mkdir(parents=True, exist_ok=True)
+                experiment_options["offline_directory"] = str(offline_path)
 
             if resume:
                 if mode == "offline":
@@ -45,7 +57,9 @@ class CometMLWriter:
                 else:
                     exp_class = comet_ml.ExistingExperiment
 
-                self.exp = exp_class(experiment_key=self.run_id)
+                self.exp = exp_class(
+                    previous_experiment=self.run_id, **experiment_options
+                )
             else:
                 if mode == "offline":
                     exp_class = comet_ml.OfflineExperiment
@@ -56,10 +70,7 @@ class CometMLWriter:
                     project_name=project_name,
                     workspace=workspace,
                     experiment_key=self.run_id,
-                    log_code=kwargs.get("log_code", False),
-                    log_graph=kwargs.get("log_graph", False),
-                    auto_metric_logging=kwargs.get("auto_metric_logging", False),
-                    auto_param_logging=kwargs.get("auto_param_logging", False),
+                    **experiment_options,
                 )
                 self.exp.set_name(run_name)
                 self.exp.log_parameters(parameters=project_config)
