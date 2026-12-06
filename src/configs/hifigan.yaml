@@ -1,0 +1,46 @@
+defaults:
+  - vocoder_data
+  - model: hifigan
+  - optimizer: hifigan
+  - lr_scheduler: hifigan
+  - writer: cometml
+  - _self_
+
+loss_function:
+  _target_: src.loss.hifigan_loss.HiFiGANLoss
+  mel_transform: ${audio}
+  mel_weight: 45.0
+  feature_matching_weight: 2.0
+
+trainer:
+  task: vocoder
+  seed: ${seed}
+  device: auto
+  n_epochs: 100
+  epoch_len: null
+  validation_steps: null
+  log_step: 50
+  device_tensors: [audio, mel]
+  generator_max_grad_norm: null
+  discriminator_max_grad_norm: null
+  monitor: "min val_mel_loss"
+  lr_scheduler_step: epoch
+  save_period: 1
+  save_dir: saved
+  override: false
+  resume_from: null
+
+writer:
+  project_name: dla_hw3
+  run_name: hifigan_v1
+  offline_directory: ${oc.env:COMET_OFFLINE_DIRECTORY,${trainer.save_dir}/${writer.run_name}/comet}
+  loss_names:
+    - discriminator_loss
+    - generator_loss
+    - adversarial_loss
+    - feature_matching_loss
+    - mel_loss
+
+hydra:
+  run:
+    dir: ${trainer.save_dir}/.hydra/${writer.run_name}/${now:%Y-%m-%d_%H-%M-%S}

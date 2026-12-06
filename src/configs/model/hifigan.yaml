@@ -1,0 +1,12 @@
+generator:
+  _target_: src.model.hifigan.HiFiGANGenerator
+  n_mels: ${audio.config.n_mels}
+  initial_channels: 512
+  upsample_rates: [8, 8, 2, 2]
+  upsample_kernel_sizes: [16, 16, 4, 4]
+  resid_kernel_sizes: [3, 7, 11]
+  resid_dilations: [1, 3, 5]
+
+discriminator:
+  _target_: src.model.discriminators.HiFiGANDiscriminator
+  periods: [2, 3, 5, 7, 11]

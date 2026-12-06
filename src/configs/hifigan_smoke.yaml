@@ -1,0 +1,16 @@
+defaults:
+  - hifigan
+  - _self_
+
+dataloader:
+  batch_size: 2
+
+trainer:
+  n_epochs: 1
+  epoch_len: 1
+  validation_steps: 1
+  log_step: 1
+
+writer:
+  run_name: hifigan_smoke
+  mode: offline
