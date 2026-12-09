@@ -1,4 +1,5 @@
 import torch
+from hydra.utils import to_absolute_path
 from omegaconf import OmegaConf
 from torch.nn.utils import clip_grad_norm_
 
@@ -125,8 +126,7 @@ class VocoderTrainer(BaseTrainer):
                 "model_best.pth", {"generator": generator, "config": config}
             )
 
-    def _resume_checkpoint(self, path):
-        checkpoint = torch.load(path, map_location=self.device, weights_only=True)
+    def _load_model_weights(self, checkpoint):
         generator_state = checkpoint["generator"]
         for key in tuple(generator_state):
             if key.startswith("residual_blocks."):
@@ -135,6 +135,16 @@ class VocoderTrainer(BaseTrainer):
 
         self.model.load_state_dict(generator_state)
         self.discriminator.load_state_dict(checkpoint["discriminator"])
+
+    def _from_pretrained(self, path):
+        path = to_absolute_path(path)
+        checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+        self._load_model_weights(checkpoint)
+        self.logger.info("Initialized generator and discriminator from %s", path)
+
+    def _resume_checkpoint(self, path):
+        checkpoint = torch.load(path, map_location=self.device, weights_only=True)
+        self._load_model_weights(checkpoint)
         self.optimizer.load_state_dict(checkpoint["optimizers"]["generator"])
         self.discriminator_optimizer.load_state_dict(checkpoint["optimizers"]["discriminator"])
 

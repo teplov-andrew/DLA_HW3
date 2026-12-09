@@ -4,6 +4,7 @@ from pathlib import Path
 import torch
 import torchaudio
 from hydra.utils import to_absolute_path
+from torch.nn.functional import pad
 from torch.utils.data import Dataset
 
 from src.transforms.mel_spectrogram import MelSpectrogram
@@ -45,6 +46,8 @@ class LJSpeechDataset(Dataset):
         audio, _ = torchaudio.load(str(audio_path), backend="soundfile")
 
         if self.segment_size is not None:
+            if audio.shape[-1] < self.segment_size:
+                audio = pad(audio, (0, self.segment_size - audio.shape[-1]))
             start = torch.randint(audio.shape[-1] - self.segment_size + 1, ()).item()
             audio = audio[:, start : start + self.segment_size].contiguous()
 
