@@ -30,6 +30,7 @@ trainer:
   save_dir: saved
   override: false
   resume_from: null
+  from_pretrained: null
 
 writer:
   project_name: dla_hw3

@@ -126,11 +126,13 @@ def saving_init(save_dir, config):
 
     save_dir.mkdir(exist_ok=True, parents=True)
 
-    if run_id is None:
+    resume_run = run_id is not None
+    if not resume_run:
         run_id = generate_id(length=config.writer.id_length)
 
     OmegaConf.set_struct(config, False)
     config.writer.run_id = run_id
+    config.writer.resume_run = resume_run
     OmegaConf.set_struct(config, True)
 
     OmegaConf.save(config, save_dir / "config.yaml")

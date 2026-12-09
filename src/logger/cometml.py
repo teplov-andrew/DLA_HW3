@@ -37,7 +37,9 @@ class CometMLWriter:
 
             self.run_id = run_id
 
-            resume = project_config["trainer"].get("resume_from") is not None
+            resume = kwargs.get(
+                "resume_run", project_config["trainer"].get("resume_from") is not None
+            )
             experiment_options = {
                 "log_code": kwargs.get("log_code", False),
                 "log_graph": kwargs.get("log_graph", False),
