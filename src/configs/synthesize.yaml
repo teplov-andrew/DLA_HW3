@@ -1,9 +1,13 @@
 defaults:
   - metrics: wvmos
+  - datasets: tts_custom_dir
+  - acoustic_model: tacotron2
   - _self_
 
 inferencer:
-  audio_path: ???
+  audio_path: null
+  data_dir: null
+  text: null
   from_pretrained: ???
   save_path: saved/synthesize
   seed: 42

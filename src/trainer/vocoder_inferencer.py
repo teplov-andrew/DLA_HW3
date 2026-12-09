@@ -26,10 +26,16 @@ class VocoderInferencer:
         if not paths:
             raise ValueError(f"No WAV files in {audio_path}")
 
-        self.save_path.mkdir(parents=True, exist_ok=True)
-        tracker = MetricTracker(*(metric.name for metric in self.metrics))
-        utterances = {}
-        for path in tqdm(paths, desc="synthesize"):
+        return self._save_results(self._resynthesize(paths), len(paths))
+
+    @torch.inference_mode()
+    def run_text_inference(self, utterances, acoustic_model):
+        return self._save_results(
+            self._synthesize(utterances, acoustic_model), len(utterances)
+        )
+
+    def _resynthesize(self, paths):
+        for path in paths:
             audio, sample_rate = torchaudio.load(str(path), backend="soundfile")
             audio = audio.mean(dim=0, keepdim=True)
             if sample_rate != self.sample_rate:
@@ -40,7 +46,23 @@ class VocoderInferencer:
             length = audio.shape[-1]
             mel = self.mel_transform(audio).to(self.device)
             generated_audio = self.model(mel)[..., :length]
-            output_path = self.save_path / f"{path.stem}.wav"
+            yield path.stem, generated_audio
+
+    def _synthesize(self, utterances, acoustic_model):
+        for item in utterances:
+            mel = acoustic_model(item["text"]).to(self.device)
+            generated_audio = self.model(mel)
+            yield item["utterance_id"], generated_audio
+
+    def _save_results(self, generated, total):
+        self.save_path.mkdir(parents=True, exist_ok=True)
+        tracker = MetricTracker(*(metric.name for metric in self.metrics))
+        utterances = {}
+        for utterance_id, generated_audio in tqdm(
+            generated, total=total, desc="synthesize"
+        ):
+            length = generated_audio.shape[-1]
+            output_path = self.save_path / f"{utterance_id}.wav"
             with output_path.open("xb") as output_file:
                 sf.write(
                     output_file,
@@ -55,10 +77,10 @@ class VocoderInferencer:
                 score = metric(generated_audio=generated_audio, audio_length=[length])
                 scores[metric.name] = score
                 tracker.update(metric.name, score)
-            utterances[path.stem] = scores
+            utterances[utterance_id] = scores
 
         result = {
-            "count": len(paths),
+            "count": len(utterances),
             "mean": tracker.result(),
             "utterances": utterances,
         }

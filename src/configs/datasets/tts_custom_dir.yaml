@@ -1,0 +1,3 @@
+custom:
+  _target_: src.datasets.tts_custom_dir_dataset.CustomDirDataset
+  data_dir: ${inferencer.data_dir}
