@@ -15,7 +15,10 @@ class VocoderTrainer(BaseTrainer):
         self.completed_epoch = -1
 
         super().__init__(**kwargs)
-        self.evaluation_metrics = MetricTracker("mel_loss", writer=self.writer)
+        metric_names = ["mel_loss"]
+        for metric in self.metrics["inference"]:
+            metric_names.append(metric.name)
+        self.evaluation_metrics = MetricTracker(*metric_names, writer=self.writer)
 
     def process_batch(self, batch, metrics: MetricTracker, calculate_metrics=True):
         batch = self.move_batch_to_device(batch)
@@ -79,6 +82,9 @@ class VocoderTrainer(BaseTrainer):
         batch_size = audio.shape[0]
         for loss_name in loss_names:
             metrics.update(loss_name, batch[loss_name].item(), n=batch_size)
+        if not self.is_train:
+            for metric in self.metrics["inference"]:
+                metrics.update(metric.name, metric(**batch), n=batch_size)
         return batch
 
     def _train_epoch(self, epoch):

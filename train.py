@@ -135,11 +135,18 @@ def train_vocoder(config):
         config.lr_scheduler, optimizer=discriminator_optimizer
     )
 
+    metrics = {"train": [], "inference": []}
+    for metric_config in config.get("metrics", {}).get("inference", []):
+        metric = instantiate(
+            metric_config, device=device, sample_rate=config.audio.config.sr
+        )
+        metrics["inference"].append(metric)
+
     trainer = VocoderTrainer(
         model=generator,
         discriminator=discriminator,
         criterion=loss_function,
-        metrics={"train": [], "inference": []},
+        metrics=metrics,
         optimizer=generator_optimizer,
         discriminator_optimizer=discriminator_optimizer,
         lr_scheduler=generator_scheduler,

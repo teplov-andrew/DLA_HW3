@@ -1,6 +1,7 @@
 defaults:
   - vocoder_data
   - model: hifigan
+  - metrics: wvmos
   - optimizer: hifigan
   - lr_scheduler: hifigan
   - writer: cometml
