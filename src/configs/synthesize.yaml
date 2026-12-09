@@ -1,0 +1,13 @@
+defaults:
+  - metrics: wvmos
+  - _self_
+
+inferencer:
+  audio_path: ???
+  from_pretrained: ???
+  save_path: saved/synthesize
+  seed: 42
+
+hydra:
+  run:
+    dir: ${inferencer.save_path}/.hydra/${now:%Y-%m-%d_%H-%M-%S}

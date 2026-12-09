@@ -1,0 +1,66 @@
+import soundfile as sf
+import torch
+import torchaudio
+from tqdm.auto import tqdm
+
+from src.metrics.tracker import MetricTracker
+from src.utils.io_utils import write_json
+
+
+class VocoderInferencer:
+    def __init__(self, model, mel_transform, metrics, device, save_path):
+        self.model = model
+        self.mel_transform = mel_transform
+        self.metrics = metrics
+        self.device = device
+        self.save_path = save_path
+        self.sample_rate = mel_transform.config.sr
+
+    @torch.inference_mode()
+    def run_inference(self, audio_path):
+        if audio_path.is_dir():
+            paths = sorted(audio_path.glob("*.wav"))
+        else:
+            paths = [audio_path]
+
+        if not paths:
+            raise ValueError(f"No WAV files in {audio_path}")
+
+        self.save_path.mkdir(parents=True, exist_ok=True)
+        tracker = MetricTracker(*(metric.name for metric in self.metrics))
+        utterances = {}
+        for path in tqdm(paths, desc="synthesize"):
+            audio, sample_rate = torchaudio.load(str(path), backend="soundfile")
+            audio = audio.mean(dim=0, keepdim=True)
+            if sample_rate != self.sample_rate:
+                audio = torchaudio.functional.resample(
+                    audio, sample_rate, self.sample_rate
+                )
+
+            length = audio.shape[-1]
+            mel = self.mel_transform(audio).to(self.device)
+            generated_audio = self.model(mel)[..., :length]
+            output_path = self.save_path / f"{path.stem}.wav"
+            with output_path.open("xb") as output_file:
+                sf.write(
+                    output_file,
+                    generated_audio[0, 0].cpu().numpy(),
+                    self.sample_rate,
+                    format="WAV",
+                    subtype="PCM_16",
+                )
+
+            scores = {}
+            for metric in self.metrics:
+                score = metric(generated_audio=generated_audio, audio_length=[length])
+                scores[metric.name] = score
+                tracker.update(metric.name, score)
+            utterances[path.stem] = scores
+
+        result = {
+            "count": len(paths),
+            "mean": tracker.result(),
+            "utterances": utterances,
+        }
+        write_json(result, self.save_path / "metrics.json")
+        return result
