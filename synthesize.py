@@ -11,6 +11,9 @@ from src.utils.init_utils import set_random_seed
 
 @hydra.main(version_base=None, config_path="src/configs", config_name="synthesize")
 def main(config):
+    audio_path = config.inferencer.audio_path
+    text = config.inferencer.text
+
     set_random_seed(config.inferencer.seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -36,8 +39,16 @@ def main(config):
         save_path=Path(to_absolute_path(config.inferencer.save_path)),
     )
 
-    audio_path = Path(to_absolute_path(config.inferencer.audio_path))
-    result = inferencer.run_inference(audio_path)
+    if audio_path is not None:
+        result = inferencer.run_inference(Path(to_absolute_path(audio_path)))
+    else:
+        if text is None:
+            utterances = instantiate(config.datasets.custom)
+        else:
+            utterances = [{"utterance_id": "prompt", "text": str(text)}]
+        acoustic_model = instantiate(config.acoustic_model, device=device).eval()
+        result = inferencer.run_text_inference(utterances, acoustic_model)
+
     for name, value in result["mean"].items():
         print(f"{name}: {value}")
 
