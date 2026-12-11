@@ -1,95 +1,137 @@
-# DLA HW1 — ASR
+# HiFi-GAN — нейросетевой вокодер
 
-DEMO: https://colab.research.google.com/drive/1aJfdXH5l7wICcO35dowNGvGof7yxhuKn?usp=sharing
+<p align="center">
+  <a href="#ссылки">Ссылки</a> |
+  <a href="#о-проекте">О проекте</a> |
+  <a href="#установка">Установка</a> |
+  <a href="#лицензия">Лицензия</a>
+</p>
 
-## 1. Лучшая модель
+## Ссылки
 
-DeepSpeech2 + CTC: 2 свертки, 5 двунаправленных GRU по 512, FC 512. Всего 25,3 млн параметров.
-Обучение с нуля на `train-other-500`: 50 эпох, AdamW, warmup и cosine LR.
-Аугментации: шум, скорость, громкость и Time masking. Лучший checkpoint — эпоха 44 по WER на `dev-other`
+- [Отчёт в CometML](https://www.comet.com/andrew-teplov/dla-hw3/reports/v3zFaovi3oNPZnOCRDFXSAWHY)
+- [Логи обучения в CometML](https://www.comet.com/andrew-teplov/dla-hw3/view/new/panels) (я не могу сделать public)
+- [Модель на Hugging Face](https://huggingface.co/rfs/DLA_NV/tree/main)
+- [Демо в Google Colab](https://drive.google.com/file/d/1HohfXZBXCGXx7njbYrl_bTZcUoc49w-F/view?usp=sharing) 
 
-Corpus-метрики на полном `test-other`:
+## О проекте
 
-| Декодирование | CER | WER |
+Репозиторий содержит реализацию HiFi-GAN V1 для восстановления аудио из mel-спектрограмм. Модель обучена на LJSpeech 1.1. Для обучения и ресинтеза используется один mel-трансформ. Для синтеза из текста mel спектрограмму строит Tacotron2
+
+Финальная модель обучалась в три этапа на сегментах 8k | 32k | 64k. Выбран чекпоинт 28-й эпохи последнего этапа по минимуму mel L1
+
+| Mel L1 | WV-MOS ресинтеза | WV-MOS полного TTS |
 | --- | --- | --- |
-| Argmax | 10,45% | 27,16% |
-| Beam search, beam = 5, без LM | 10,38% | 27,01% |
+| 0.2473 | 4.0405 | 4.077 |
 
-## 2. Подготовка
+Метрики посчитаны на 100 отложенных записях LJSpeech
 
-Для обучения использовался Python 3.10
+## Установка
+
+Для обучения и запуска из командной строки используется Python 3.10. Зависимости описаны в `requirements.txt`, для Colab — в `requirements-colab.txt`
 
 ```bash
-git clone https://github.com/teplov-andrew/DLA_HW1.git
-cd DLA_HW1
+REPO_URL='https://github.com/teplov-andrew/DLA_HW3.git'
+git clone "$REPO_URL" DLA_HW3
+cd DLA_HW3
 python3.10 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-mkdir -p saved
 ```
 
-Скачайте [веса](https://drive.google.com/file/d/1VXPSjwfcp4giV9rwo5deb8ArhZT8qb6y/view) в `saved/ds2_final.pth`
+## Использование
 
-[demo_samples](https://drive.google.com/drive/folders/1HwYuBE3ROgpkUFOO0Ze6zWor_tY24_rN?usp=sharing)
+### Данные
 
-```
-Мой диск/
-└── DLA_HW1/
-    ├── ds2_final.pth
-    └── demo_samples/
-        ├── audio/
-        │   ├── 121-127105-0034.wav
-        │   ├── 4970-29093-0015.wav
-        │   ├── 6938-70848-0027.wav
-        │   ├── 8280-266249-0031.wav
-        │   └── 8555-292519-0011.wav
-        ├── transcriptions/
-        │   ├── 121-127105-0034.txt
-        │   ├── 4970-29093-0015.txt
-        │   ├── 6938-70848-0027.txt
-        │   ├── 8280-266249-0031.txt
-        │   └── 8555-292519-0011.txt
-```
-
-Зависимости для Colab: [requirements-colab.txt](requirements-colab.txt)
-
-## 3. Обучение
+Распакуйте LJSpeech 1.1 в `dataset/`
 
 ```bash
-CUDA_VISIBLE_DEVICES=0 OMP_NUM_THREADS=1 python -u train.py -cn deepspeech2 \
-  datasets.train.part=train-other-500 transforms=deepspeech2 \
-  model.rnn_hidden=512 model.rnn_layers=5 model.fc_hidden=512 \
-  optimizer=adamw optimizer.lr=0.0003 optimizer.weight_decay=0.01 \
-  lr_scheduler=cosine_warmup lr_scheduler.warmup_steps=1000 \
-  lr_scheduler.start_factor=0.01 lr_scheduler.min_lr=0.000001 \
-  dataloader.batch_size=64 dataloader.num_workers=8 dataloader.pin_memory=false \
-  trainer.device=cuda trainer.n_epochs=50 trainer.resume_from=null \
-  +trainer.skip_oom=false 'trainer.monitor="min dev_other_WER_(Argmax)"' \
-  writer.mode=offline writer.run_name=ds2_final_reproduce
+mkdir -p dataset
+tar -xjf LJSpeech-1.1.tar.bz2 -C dataset
 ```
 
-LibriSpeech скачивается автоматически. Веса сохраняются в `saved/ds2_final_reproduce/`, логи — в `.cometml-runs/`
+```text
+dataset/LJSpeech-1.1/
+├── metadata.csv
+└── wavs/
+    └── LJ001-0001.wav
+```
 
-## 4. Инференс
+Для синтеза на своих текстах укажите папку `CustomDir` в `inferencer.data_dir`
 
-Положите записи в `data/custom/audio/`, эталоны — в `data/custom/transcriptions/`
-Имена должны совпадать: `sample.wav` и `sample.txt`
+```text
+DATA_DIR/
+└── transcriptions/
+    ├── utterance-1.txt
+    └── utterance-2.txt
+```
+
+### Обучение
+
+Полный запуск обучения финальной модели из корня репозитория
 
 ```bash
-python inference.py data_dir=data/custom \
-  inferencer.from_pretrained=saved/ds2_final.pth \
-  inferencer.decoder=beam_search inferencer.beam_size=5 \
-  inferencer.save_path=predictions
+export CUDA_VISIBLE_DEVICES=0
 
-python calc_metrics.py reference_dir=data/custom/transcriptions \
-  prediction_dir=predictions/custom output=metrics.json
+common=(-cn hifigan seed=42 dataloader.batch_size=32 optimizer.lr=3e-4
+        trainer.n_epochs=30 trainer.save_period=5 writer.mode=offline)
+
+# 8k с нуля
+python train.py "${common[@]}" \
+    datasets.train.segment_size=8192 \
+    writer.run_name=hifigan_8k_30ep_weights &&
+
+# 32k с весами после 30 эпох на 8k
+python train.py "${common[@]}" \
+    datasets.train.segment_size=32768 \
+    writer.run_name=hifigan_32k_30ep_weights \
+    trainer.from_pretrained="$PWD/saved/hifigan_8k_30ep_weights/checkpoint-epoch30.pth" &&
+
+# 64k с весами после 30 эпох на 32k
+python train.py "${common[@]}" \
+    datasets.train.segment_size=65536 \
+    writer.run_name=hifigan_64k_30ep_weights \
+    trainer.from_pretrained="$PWD/saved/hifigan_32k_30ep_weights/checkpoint-epoch30.pth"
 ```
 
-Для argmax замените `inferencer.decoder=beam_search` на `inferencer.decoder=greedy`
+- Конфиг обучения находится в `src/configs/hifigan.yaml`. Параметры можно менять через Hydra, например `trainer.n_epochs=50`
+- Веса финальной модели сохраняются в `saved/hifigan_64k_30ep_weights/model_best.pth`. Офлайн-логи Comet сохраняются в `saved/<run_name>/comet/`
 
-## 5. Ссылки
+### Инференс
 
-- [Отчет в Comet](https://www.comet.com/andrew-teplov/hw1-asr/reports/LTelprGWGxMuiP7C1AtKX6W6s)
-- [Финальное обучение](https://www.comet.com/andrew-teplov/hw1-asr/lk2w72sohhrrtugo9a6gift2dh81zll3)
-- [Демонстрация аугментаций](https://www.comet.com/andrew-teplov/hw1-asr/78b00351fc3940fbb309a62dbe546681)
-- [Веса модели](https://drive.google.com/file/d/1VXPSjwfcp4giV9rwo5deb8ArhZT8qb6y/view)
+Откройте ноутбук в Google Colab с GPU, укажите ссылку на ZIP с Яндекс Диска в `DATASET_URL` и запустите ячейки по порядку. Ноутбук скачивает чекпоинт, синтезирует речь, показывает аудио и mel-спектрограммы и считает WV-MOS
+
+Те же шаги из командной строки. Подставьте имя репозитория модели на Hugging Face в `MODEL_REPO`
+
+```bash
+MODEL_REPO='OWNER/MODEL_REPO'
+huggingface-cli download "$MODEL_REPO" model_best.pth --local-dir ckpt
+```
+
+```bash
+# Синтез по папке с transcriptions/
+python synthesize.py \
+    inferencer.data_dir=data/custom \
+    inferencer.from_pretrained=ckpt/model_best.pth \
+    inferencer.save_path=predictions/custom
+
+# Синтез одной фразы
+python synthesize.py \
+    'inferencer.text="A small bird was singing outside my window."' \
+    inferencer.from_pretrained=ckpt/model_best.pth \
+    inferencer.save_path=predictions/prompt
+
+# Ресинтез одного WAV или папки с WAV
+python synthesize.py \
+    inferencer.audio_path=data/reference.wav \
+    inferencer.from_pretrained=ckpt/model_best.pth \
+    inferencer.save_path=predictions/resynthesis
+```
+
+### Метрики
+
+`synthesize.py` сохраняет `metrics.json` рядом с WAV. В нём записаны WV-MOS для каждого сгенерированного файла и среднее по запуску
+
+## Лицензия
+
+[MIT](LICENSE)
