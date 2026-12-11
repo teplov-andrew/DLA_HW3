@@ -1,4 +1,3 @@
-import re
 import subprocess
 from pathlib import Path
 from statistics import median
@@ -12,6 +11,8 @@ import soundfile as sf
 import torch
 import torchaudio
 from IPython.display import Audio, display
+
+from src.trainer.vocoder_inferencer import split_text
 
 
 def download_yadisk_file(public_url, destination):
@@ -84,20 +85,9 @@ def split_phrases(phrases):
     grade_parts = {}
     for index, phrase in enumerate(phrases, 1):
         name = f"grade-{index}"
-        parts = []
-        for sentence in re.split(r"(?<=[.!?])\s+", phrase):
-            words = sentence.split()
-            while len(words) > 20:
-                breaks = [
-                    i for i in range(10, 20) if words[i - 1].endswith((",", ":", ";"))
-                ]
-                cut = breaks[-1] if breaks else 18
-                parts.append((" ".join(words[:cut]), 0.12))
-                words = words[cut:]
-            parts.append((" ".join(words), 0.18))
 
         grade_parts[name] = []
-        for part_index, (text, pause) in enumerate(parts, 1):
+        for part_index, (text, pause) in enumerate(split_text(phrase), 1):
             utterance_id = f"{name}-{part_index:02}"
             utterances.append({"utterance_id": utterance_id, "text": text})
             grade_parts[name].append((utterance_id, pause))

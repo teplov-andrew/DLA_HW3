@@ -1,3 +1,5 @@
+import re
+
 import soundfile as sf
 import torch
 import torchaudio
@@ -5,6 +7,21 @@ from tqdm.auto import tqdm
 
 from src.metrics.tracker import MetricTracker
 from src.utils.io_utils import write_json
+
+
+def split_text(text):
+    parts = []
+    for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
+        words = sentence.split()
+        while len(words) > 20:
+            breaks = [
+                i for i in range(10, 20) if words[i - 1].endswith((",", ":", ";"))
+            ]
+            cut = breaks[-1] if breaks else 18
+            parts.append((" ".join(words[:cut]), 0.12))
+            words = words[cut:]
+        parts.append((" ".join(words), 0.18))
+    return parts
 
 
 class VocoderInferencer:
@@ -50,8 +67,17 @@ class VocoderInferencer:
 
     def _synthesize(self, utterances, acoustic_model):
         for item in utterances:
-            mel = acoustic_model(item["text"]).to(self.device)
-            generated_audio = self.model(mel)
+            parts = split_text(item["text"])
+            audio_parts = []
+            for index, (text, pause) in enumerate(parts):
+                mel = acoustic_model(text).to(self.device)
+                audio = self.model(mel)
+                audio_parts.append(audio)
+                if index + 1 < len(parts):
+                    pause_length = round(pause * self.sample_rate)
+                    silence = audio.new_zeros((*audio.shape[:-1], pause_length))
+                    audio_parts.append(silence)
+            generated_audio = torch.cat(audio_parts, dim=-1)
             yield item["utterance_id"], generated_audio
 
     def _save_results(self, generated, total):
